@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getAirQuality } from "@/lib/data-sources/open-meteo";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // SEV-06/07: current + forecast air quality (US AQI, PM2.5, PM10).
 export async function GET(req: NextRequest) {
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const aq = await getAirQuality(coords.lat, coords.lon);
-    return NextResponse.json(aq);
+    return cachedJson(aq, 1800);
   } catch (err) {
     return serverError(err);
   }

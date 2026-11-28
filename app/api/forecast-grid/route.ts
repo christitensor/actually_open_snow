@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getGridDailySnowfallIn } from "@/lib/data-sources/open-meteo";
-import { badRequest, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, serverError } from "@/lib/util/api";
 
 // MAP-04/05: sampled grid of today's forecast snowfall across a bounding
 // box — see the caveat in getGridDailySnowfallIn: this is a coarse point
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const grid = await getGridDailySnowfallIn(points);
-    return NextResponse.json({ grid });
+    return cachedJson({ grid }, 900);
   } catch (err) {
     return serverError(err);
   }

@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getActiveAlerts } from "@/lib/data-sources/nws";
-import { badRequest, parseLatLon } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon } from "@/lib/util/api";
 
 // SEV-01: active NWS alerts for a point. US-only — outside NWS coverage
 // this returns an empty list rather than an error, since "no US severe
@@ -11,8 +11,8 @@ export async function GET(req: NextRequest) {
 
   try {
     const alerts = await getActiveAlerts(coords.lat, coords.lon);
-    return NextResponse.json({ location: coords, alerts });
+    return cachedJson({ location: coords, alerts }, 300);
   } catch {
-    return NextResponse.json({ location: coords, alerts: [], note: "NWS alerts unavailable for this point" });
+    return cachedJson({ location: coords, alerts: [], note: "NWS alerts unavailable for this point" }, 300);
   }
 }

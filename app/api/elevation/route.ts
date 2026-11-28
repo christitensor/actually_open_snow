@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getElevation } from "@/lib/data-sources/open-meteo";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // FC-11: elevation for any dropped backcountry pin.
 export async function GET(req: NextRequest) {
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const elevation = await getElevation(coords.lat, coords.lon);
-    return NextResponse.json(elevation);
+    return cachedJson(elevation, 86400);
   } catch (err) {
     return serverError(err);
   }

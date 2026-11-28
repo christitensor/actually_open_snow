@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getHistoricalWeather } from "@/lib/data-sources/open-meteo";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // SNOW-05: historical daily weather lookback. Defaults to the last 14 days
 // when start/end aren't given, capped at 90 days to keep responses small.
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const days = await getHistoricalWeather(coords.lat, coords.lon, startDate, endDate);
-    return NextResponse.json({ location: coords, days });
+    return cachedJson({ location: coords, days }, 3600);
   } catch (err) {
     return serverError(err);
   }

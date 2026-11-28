@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getGridDailySnowfallIn, getGridPastDailySnowfallIn, getGridRecentSnowfallIn } from "@/lib/data-sources/open-meteo";
 import { getMeasuredSnowNearPoints, type MeasuredSnowNearby } from "@/lib/data-sources/snotel";
-import { badRequest, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, serverError } from "@/lib/util/api";
 import { withTimeout } from "@/lib/util/with-timeout";
 
 const LAST_N_HOURS = 12;
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
       measured: measured?.[i] ?? null,
     }));
 
-    return NextResponse.json({ results });
+    return cachedJson({ results }, 900);
   } catch (err) {
     return serverError(err);
   }

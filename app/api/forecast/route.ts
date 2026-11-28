@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getForecast } from "@/lib/data-sources/open-meteo";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // FC-01/02/03/04: multi-day + hourly forecast for any point.
 export async function GET(req: NextRequest) {
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const forecast = await getForecast(coords.lat, coords.lon);
-    return NextResponse.json(forecast);
+    return cachedJson(forecast, 900);
   } catch (err) {
     return serverError(err);
   }

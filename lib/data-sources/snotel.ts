@@ -224,7 +224,7 @@ export async function getOvernightDepthGains(
   const end = fmt(new Date(now.getTime() + 24 * 3600 * 1000));
   const triplets = nearby.map((s) => s.raw.stationTriplet).join(",");
   const url = `${BASE}/data?stationTriplets=${triplets}&elements=SNWD&duration=HOURLY&beginDate=${begin}&endDate=${end}`;
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(url, { next: { revalidate: 900 } }); // hourly data; matches the other SNOTEL reads
   if (!res.ok) throw new Error(`SNOTEL hourly request failed (${res.status})`);
   const raw = (await res.json()) as AwdbDataResponse[];
   const byTriplet = new Map(raw.map((r) => [r.stationTriplet, r]));
