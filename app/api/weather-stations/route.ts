@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { KEY_STATIONS_BY_ZONE } from "@/data/key-stations";
 import { getStationMeta, getStationObservation } from "@/lib/data-sources/nws";
 import { getAllPhase1StationsWithReadings } from "@/lib/data-sources/snotel";
-import { serverError } from "@/lib/util/api";
+import { cachedJson, serverError } from "@/lib/util/api";
 
 export interface KeyStationPoint {
   id: string;
@@ -77,7 +76,7 @@ export async function GET() {
       date: r.date,
     }));
 
-    return NextResponse.json({ keyStations, snotel });
+    return cachedJson({ keyStations, snotel }, 900);
   } catch (err) {
     return serverError(err);
   }

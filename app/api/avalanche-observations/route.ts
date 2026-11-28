@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { getRecentUacObservations } from "@/lib/data-sources/uac-observations";
-import { serverError } from "@/lib/util/api";
+import { cachedJson, serverError } from "@/lib/util/api";
 
 // BC-03: recent Utah Avalanche Center field observations (avalanches and
 // general conditions reports), for SkiMap's optional "Avalanche
@@ -10,7 +9,7 @@ import { serverError } from "@/lib/util/api";
 export async function GET() {
   try {
     const observations = await getRecentUacObservations();
-    return NextResponse.json({ observations });
+    return cachedJson({ observations }, 1800);
   } catch (err) {
     return serverError(err);
   }

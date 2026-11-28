@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getZoneMapLayer } from "@/lib/data-sources/avalanche-org";
 import { findZoneForPoint } from "@/lib/derive/avalanche-zone-lookup";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // BC-02: resolve a dropped pin's coordinates to an avalanche.org forecast
 // zone, so BC-01's danger rating can be looked up for backcountry pins.
@@ -13,9 +13,9 @@ export async function GET(req: NextRequest) {
     const mapLayer = await getZoneMapLayer();
     const zone = findZoneForPoint(mapLayer, coords.lat, coords.lon);
     if (!zone) {
-      return NextResponse.json({ location: coords, zone: null, note: "No avalanche forecast zone covers this point" });
+      return cachedJson({ location: coords, zone: null, note: "No avalanche forecast zone covers this point" }, 86400);
     }
-    return NextResponse.json({ location: coords, zone });
+    return cachedJson({ location: coords, zone }, 86400);
   } catch (err) {
     return serverError(err);
   }

@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getSnowLevelForLocation } from "@/lib/derive/snow-level";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // FC-10: snow level (rain/snow line) by elevation, NWS-primary with
 // Open-Meteo freezing-level fallback/corroboration.
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const snowLevel = await getSnowLevelForLocation(coords.lat, coords.lon);
-    return NextResponse.json(snowLevel);
+    return cachedJson(snowLevel, 900);
   } catch (err) {
     return serverError(err);
   }

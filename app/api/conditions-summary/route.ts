@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getForecast, getMultiModelDailySnowfall } from "@/lib/data-sources/open-meteo";
 import { getPointMeta } from "@/lib/data-sources/nws";
 import { getLatestAfd } from "@/lib/data-sources/nws-products";
 import { findNearbyStations, getLatestReading } from "@/lib/data-sources/snotel";
 import { buildConditionsSummary } from "@/lib/derive/conditions-summary";
-import { badRequest, parseLatLon } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon } from "@/lib/util/api";
 
 // SNOW-03: multi-source corroborated conditions summary. Pulls NWS's
 // forecaster-written AFD, our multi-model snowfall spread, and the
@@ -36,5 +36,5 @@ export async function GET(req: NextRequest) {
     recentSnotel: snotel.status === "fulfilled" ? snotel.value : null,
   });
 
-  return NextResponse.json(summary);
+  return cachedJson(summary, 900);
 }

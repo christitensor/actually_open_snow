@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getElevationModelInputs } from "@/lib/elevation-model";
 import { computeElevationForecast } from "@/lib/derive/elevation-snow";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // FC-10-adj: elevation-adjusted daily forecast as an API. The dashboard
 // slider no longer calls this (it gets the model inputs with the page and
@@ -15,12 +15,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const inputs = await getElevationModelInputs(coords.lat, coords.lon);
-    return NextResponse.json({
+    return cachedJson({
       daily: computeElevationForecast(inputs, elevationFt),
       gradient: inputs.gradient,
       nwsGridElevationFt: inputs.nws?.gridElevationFt ?? null,
       openMeteoElevationFt: inputs.openMeteo.refElevationFt,
-    });
+    }, 900);
   } catch (err) {
     return serverError(err);
   }

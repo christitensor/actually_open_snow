@@ -53,7 +53,7 @@ function parseMountainTimestamp(month: string, day: string, hour: string, minute
 
 async function fetchSnowbasin(now: Date): Promise<ResortSnowReport> {
   const sourceUrl = "https://www.snowbasin.com/the-mountain/mountain-report/";
-  const res = await fetch(sourceUrl, { cache: "no-store", headers: { "User-Agent": "Mozilla/5.0 (compatible; ActuallyOpenSnow/1.0)" } });
+  const res = await fetch(sourceUrl, { next: { revalidate: 900 }, headers: { "User-Agent": "Mozilla/5.0 (compatible; ActuallyOpenSnow/1.0)" } });
   if (!res.ok) throw new Error(`Snowbasin report request failed (${res.status})`);
   const text = toText(await res.text());
 

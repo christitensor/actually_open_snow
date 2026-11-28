@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { findNearbyStations } from "@/lib/data-sources/snotel";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // DATA-01: nearest SNOTEL stations to a point (Phase 1 scope: UT/ID only).
 export async function GET(req: NextRequest) {
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const stations = await findNearbyStations(coords.lat, coords.lon);
-    return NextResponse.json({ location: coords, stations });
+    return cachedJson({ location: coords, stations }, 900);
   } catch (err) {
     return serverError(err);
   }

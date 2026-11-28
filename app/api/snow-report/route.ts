@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getRecent24hSnowfallIn } from "@/lib/data-sources/open-meteo";
-import { badRequest, parseLatLon, serverError } from "@/lib/util/api";
+import { cachedJson, badRequest, parseLatLon, serverError } from "@/lib/util/api";
 
 // SNOW-01: estimated 24h snow report. See open-meteo.ts's
 // getRecent24hSnowfallIn for the caveat — this is a reanalysis estimate,
@@ -11,12 +11,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const snowfallIn24h = await getRecent24hSnowfallIn(coords.lat, coords.lon);
-    return NextResponse.json({
+    return cachedJson({
       location: coords,
       snowfallIn24h: Math.round(snowfallIn24h * 10) / 10,
       source: "open-meteo-reanalysis",
       generatedAt: new Date().toISOString(),
-    });
+    }, 900);
   } catch (err) {
     return serverError(err);
   }

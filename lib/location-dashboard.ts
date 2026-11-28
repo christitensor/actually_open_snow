@@ -3,6 +3,7 @@
 // (MAP-17) share logic, since both are just a Location per
 // ARCHITECTURE.md's coordinate-first model.
 
+import { unstable_cache } from "next/cache";
 import {
   getAirQuality,
   getElevation,
@@ -83,7 +84,7 @@ export interface LocationDashboardData {
 const HOURLY_DISPLAY_HOURS = 24;
 const PAST_DAYS_LOOKBACK = 15; // matches the Snow Summary timeline's "Prev 11-15 Days" bucket
 
-export async function getLocationDashboardData(location: Location): Promise<LocationDashboardData> {
+async function assembleLocationDashboardData(location: Location): Promise<LocationDashboardData> {
   const { lat, lon } = location;
 
   // Forecast goes first, sequenced ahead of the rest: snow level reuses its
@@ -214,3 +215,17 @@ export async function getLocationDashboardData(location: Location): Promise<Loca
     upcomingHours: forecast.hourly.filter(isCurrentOrFuture).slice(0, HOURLY_DISPLAY_HOURS),
   };
 }
+
+// PERF (Nov 2026, after Vercel's 75%-of-free-CPU warning): the assembly
+// above runs ~15 upstream sources plus the elevation model on every
+// render, and the root layout's session read makes every page dynamic,
+// so nothing else absorbs repeat views. The payload is public data
+// (personalization happens client-side), and every source underneath
+// already tolerates 15-30 min of fetch-level staleness — caching the
+// assembled payload for 10 minutes keeps repeat views of a location
+// from re-running the whole thing. Time-relative fields (upcomingHours,
+// wetBulbNowF) can be up to 10 minutes stale, well inside the hourly
+// cadence of the underlying data.
+export const getLocationDashboardData = unstable_cache(assembleLocationDashboardData, ["location-dashboard-v1"], {
+  revalidate: 600,
+});

@@ -44,7 +44,7 @@ export async function fetchSnowDepthTile(z: number, x: number, y: number): Promi
   const url =
     `${BASE}/export?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=256,256` +
     `&format=png32&transparent=true&layers=show:0&f=image`;
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(url, { next: { revalidate: 3600 } }); // analysis updates ~6h; matches the tile route's s-maxage
   if (!res.ok || !res.headers.get("content-type")?.startsWith("image/")) {
     throw new Error(`NOHRSC tile request failed (${res.status})`);
   }
