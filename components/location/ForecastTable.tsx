@@ -26,12 +26,14 @@ import Section from "@/components/ui/Section";
 // elevation, so they don't change with the slider.
 //
 // FC-13 (issue #28) + FC-07 per-day (issue #26): tapping a day expands a
-// detail row with the overnight (5pm-8am) vs. daytime (8am-5pm) split of
-// that ski day's snow, from the raw hourly model (lib/derive/day-night.ts),
-// plus the day's powder-quality estimate under its New snow figure. The
-// split is deliberately NOT rescaled to the elevation-adjusted daily
-// total — the parts describe when the snow falls, the headline number
-// describes how much at the selected elevation.
+// detail row with the overnight (12am-8am) / daytime (8am-5pm) / evening
+// (5pm-12am) split of that day's snow, plus the day's powder-quality
+// estimate under its New snow figure. The split distributes the day's
+// displayed (elevation-adjusted) total by the hourly model's
+// precipitation timing, so the parts sum to the headline number — see
+// lib/derive/day-night.ts for why timing and amount come from different
+// signals (the v1 split read raw hourly snowfall and showed ~1" against
+// a 16" modeled day whenever the grid point sat below the snow line).
 
 const FORECAST_DISPLAY_DAYS = 14;
 
@@ -55,8 +57,6 @@ export default function ForecastTable({
   const { selected, isAdjusted, modeledByDate } = useElevation();
   const days = dailyForecast.slice(0, FORECAST_DISPLAY_DAYS);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
-  // Cheap enough to compute per render (14 days x ~400 hourly points).
-  const splits = new Map(days.map((d) => [d.date, splitDayNightSnow(hourly, d.date)]));
   const qualities = new Map(
     days.map((d) => [d.date, estimateDailyPowderQuality(hourly.filter((h) => h.time.startsWith(d.date)))])
   );
@@ -75,8 +75,8 @@ export default function ForecastTable({
     >
       <p className="mb-3 text-xs text-muted-foreground">
         Days 8+ are lower-confidence trend guidance from Open-Meteo&apos;s model blend, not a precise day-by-day call —
-        treat them as a heads-up on pattern changes, not a packing list. Tap any day for its overnight vs. daytime
-        snow split and snow quality.
+        treat them as a heads-up on pattern changes, not a packing list. Tap any day for its overnight / daytime /
+        evening snow split and snow quality.
       </p>
 
       <ElevationSlider />
@@ -101,6 +101,7 @@ export default function ForecastTable({
               const row = modeled ?? d;
               const adjusted = highlight && modeled != null;
               const quality = qualities.get(d.date) ?? null;
+              const split = splitDayNightSnow(hourly, d.date, row.snowfallSumIn);
               const expanded = expandedDate === d.date;
               return (
                 <Fragment key={d.date}>
@@ -108,7 +109,7 @@ export default function ForecastTable({
                     className={`cursor-pointer border-t border-border hover:bg-muted/40 ${i >= 7 ? "text-muted-foreground" : ""} ${expanded ? "bg-muted/40" : ""}`}
                     onClick={() => setExpandedDate(expanded ? null : d.date)}
                     aria-expanded={expanded}
-                    title="Tap for overnight vs. daytime split"
+                    title="Tap for the day's snow split"
                   >
                     <td className="sticky left-0 z-10 border-r border-border bg-card py-1.5 pr-4 font-medium">
                       {fmtDate(d.date)}{" "}
@@ -138,7 +139,7 @@ export default function ForecastTable({
                   {expanded && (
                     <tr className="border-t border-border/50 bg-muted/30">
                       <td colSpan={7} className="py-3 pr-4 pl-4">
-                        <DayDetail split={splits.get(d.date) ?? { overnightIn: 0, daytimeIn: 0 }} quality={quality} isToday={i === 0} />
+                        <DayDetail split={split} quality={quality} dayTotalIn={row.snowfallSumIn} />
                       </td>
                     </tr>
                   )}
@@ -172,48 +173,54 @@ export default function ForecastTable({
           don&apos;t change with the slider.
         </p>
         <p>
-          In a day&apos;s detail: overnight is 5pm the day before through 8am — what&apos;s on the ground at first chair — and daytime is 8am–5pm, what
-          falls while lifts spin. Snow quality under a day&apos;s New snow is FC-07&apos;s temperature-based estimate for that day.
+          In a day&apos;s detail: overnight is 12am–8am, daytime is 8am–5pm (what falls while lifts spin) and evening is 5pm–12am; the split follows the
+          hourly model&apos;s precipitation timing and sums to the day&apos;s New snow total. Evening snow is on the ground the next morning, so for
+          first-chair freshness add yesterday&apos;s evening to today&apos;s overnight. Snow quality under a day&apos;s New snow is FC-07&apos;s
+          temperature-based estimate for that day.
         </p>
       </div>
     </Section>
   );
 }
 
-// FC-13: the expanded day detail — overnight vs. daytime split with a
-// proportional bar, plus the day's powder-quality estimate. The split is
-// from the raw hourly model (see lib/derive/day-night.ts), so its parts
-// may not sum to the elevation-adjusted daily total in the row above;
-// the caption says so rather than silently rescaling.
+// FC-13: the expanded day detail — overnight / daytime / evening split
+// with a proportional bar, plus the day's powder-quality estimate. The
+// parts sum to the day's displayed total (see lib/derive/day-night.ts).
 function DayDetail({
   split,
   quality,
-  isToday,
+  dayTotalIn,
 }: {
-  split: DayNightSplit;
+  split: DayNightSplit | null;
   quality: PowderQualityEstimate | null;
-  isToday: boolean;
+  dayTotalIn: number;
 }) {
-  const total = split.overnightIn + split.daytimeIn;
-  if (total <= 0.05) {
+  if (!split) {
     return (
       <p className="text-xs text-muted-foreground">
-        No snow in the hourly model for this ski day (5pm–5pm), so there&apos;s no overnight/daytime split to show.
+        {dayTotalIn > 0.05
+          ? "The hourly model has no precipitation timing for this day, so there's no overnight / daytime / evening split to show."
+          : "No new snow forecast for this day, so there's no split to show."}
       </p>
     );
   }
-  const nightPct = Math.round((split.overnightIn / total) * 100);
+  const total = split.overnightIn + split.daytimeIn + split.eveningIn;
+  const nightPct = total > 0 ? Math.round((split.overnightIn / total) * 100) : 0;
+  const dayPct = total > 0 ? Math.round((split.daytimeIn / total) * 100) : 0;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm">
         <span>
-          🌙 <strong>Overnight</strong>{" "}
-          <span className="text-muted-foreground">{isToday ? "(midnight–8am)" : "(5pm–8am)"}</span>:{" "}
+          🌙 <strong>Overnight</strong> <span className="text-muted-foreground">(12am–8am)</span>:{" "}
           <strong>{split.overnightIn.toFixed(1)}&quot;</strong>
         </span>
         <span>
           ☀️ <strong>Daytime</strong> <span className="text-muted-foreground">(8am–5pm)</span>:{" "}
           <strong>{split.daytimeIn.toFixed(1)}&quot;</strong>
+        </span>
+        <span>
+          🌇 <strong>Evening</strong> <span className="text-muted-foreground">(5pm–12am)</span>:{" "}
+          <strong>{split.eveningIn.toFixed(1)}&quot;</strong>
         </span>
         {quality && (
           <span className="pill bg-primary/10 text-primary">
@@ -223,12 +230,13 @@ function DayDetail({
       </div>
       <div className="flex h-2 w-full max-w-md overflow-hidden rounded-full" aria-hidden="true">
         <div className="bg-blue-800 dark:bg-blue-600" style={{ width: `${nightPct}%` }} />
-        <div className="bg-amber-400" style={{ width: `${100 - nightPct}%` }} />
+        <div className="bg-amber-400" style={{ width: `${dayPct}%` }} />
+        <div className="bg-indigo-400" style={{ width: `${100 - nightPct - dayPct}%` }} />
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Split from Open-Meteo&apos;s hourly model — it shows when the snow falls, so the parts may not sum to the
-        elevation-adjusted daily total above.
-        {isToday && " Today's overnight reaches back only to midnight; the hourly feed doesn't include yesterday evening."}
+        Split by when the day&apos;s precipitation falls in the hourly model, applied to the day&apos;s
+        elevation-adjusted total — the parts sum to the New snow figure above. Evening snow is on the ground the
+        next morning: for first chair, add yesterday&apos;s evening to today&apos;s overnight.
       </p>
     </div>
   );
