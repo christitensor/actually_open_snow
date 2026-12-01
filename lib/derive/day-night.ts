@@ -21,6 +21,17 @@
 //   at the selected elevation), distributed by those shares, so the
 //   three parts sum to the headline number.
 //
+// v3 (Nov 2026): one more source mismatch. On NWS-sourced days the
+// displayed total comes from NWS gridpoint QPF (through the elevation
+// model), but Open-Meteo's hourly can carry no precip signal at all
+// for the day — probability only, amounts zero for all 24 hours — so
+// both share fallbacks came up empty and the split vanished (Snowbasin,
+// Dec 5 2026: 3.0" headline, "no precipitation timing").
+// splitDayNightAdjusted covers those days: it buckets the elevation
+// model's own adjusted hourly series at the selected elevation —
+// which already spreads each NWS period across its hours — and
+// distributes the same displayed total by those shares.
+//
 // Buckets are calendar-day (12am-8am / 8am-5pm / 5pm-12am) rather than
 // the original 5pm-5pm ski day: it's the only windowing under which the
 // parts can sum to the calendar-day total the table shows. Read across
@@ -28,6 +39,7 @@
 // what's fresh in the morning.
 
 import type { HourlyForecastPoint } from "@/lib/models/types";
+import type { ElevationAdjustedHour } from "@/lib/derive/elevation-snow";
 
 export interface DayNightSplit {
   overnightIn: number;
@@ -40,37 +52,57 @@ export const DAY_END_HOUR = 17; // 5pm
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
+interface TimingSample {
+  time: string;
+  precip: number;
+  snow: number;
+}
+
 /**
- * Distribute `totalIn` (the day's displayed snowfall total) across the
- * day's three windows by the hourly model's precipitation timing.
- * Returns null when the day has no snow or no timing signal at all.
+ * Sum one calendar day's hours into the three windows' precip and snow
+ * totals. Both timing series (Open-Meteo hourly points and the
+ * elevation model's adjusted hours) key on the same Open-Meteo local
+ * hour strings, so one bucketer serves both.
  */
-export function splitDayNightSnow(
-  hourly: HourlyForecastPoint[],
-  date: string,
-  totalIn: number
-): DayNightSplit | null {
-  if (totalIn <= 0.05) return null;
+function bucketDay(
+  samples: TimingSample[],
+  date: string
+): [number, number, number, number, number, number] {
   let nightPrecip = 0,
     dayPrecip = 0,
     evePrecip = 0;
   let nightSnow = 0,
     daySnow = 0,
     eveSnow = 0;
-  for (const h of hourly) {
+  for (const h of samples) {
     if (!h.time.startsWith(date)) continue;
     const hour = Number(h.time.slice(11, 13));
     if (hour < DAY_START_HOUR) {
-      nightPrecip += h.precipitationIn;
-      nightSnow += h.snowfallIn;
+      nightPrecip += h.precip;
+      nightSnow += h.snow;
     } else if (hour < DAY_END_HOUR) {
-      dayPrecip += h.precipitationIn;
-      daySnow += h.snowfallIn;
+      dayPrecip += h.precip;
+      daySnow += h.snow;
     } else {
-      evePrecip += h.precipitationIn;
-      eveSnow += h.snowfallIn;
+      evePrecip += h.precip;
+      eveSnow += h.snow;
     }
   }
+  return [nightPrecip, dayPrecip, evePrecip, nightSnow, daySnow, eveSnow];
+}
+
+/**
+ * Distribute `totalIn` (the day's displayed snowfall total) across the
+ * day's three windows by a bucketed timing signal: precipitation shares
+ * first, snowfall shares when the day has no precip signal. Returns
+ * null when the day has no snow or no timing signal at all.
+ */
+function distributeByTiming(
+  totalIn: number,
+  sums: [number, number, number, number, number, number]
+): DayNightSplit | null {
+  if (totalIn <= 0.05) return null;
+  const [nightPrecip, dayPrecip, evePrecip, nightSnow, daySnow, eveSnow] = sums;
   const precipSum = nightPrecip + dayPrecip + evePrecip;
   const snowSum = nightSnow + daySnow + eveSnow;
   let shares: [number, number, number] | null = null;
@@ -91,4 +123,42 @@ export function splitDayNightSnow(
     parts[largest] = round1(parts[largest] + residue);
   }
   return { overnightIn: parts[0], daytimeIn: parts[1], eveningIn: parts[2] };
+}
+
+/**
+ * The split from Open-Meteo's hourly timing — the primary path, used
+ * whenever that series carries a signal for the day.
+ */
+export function splitDayNightSnow(
+  hourly: HourlyForecastPoint[],
+  date: string,
+  totalIn: number
+): DayNightSplit | null {
+  return distributeByTiming(
+    totalIn,
+    bucketDay(
+      hourly.map((h) => ({ time: h.time, precip: h.precipitationIn, snow: h.snowfallIn })),
+      date
+    )
+  );
+}
+
+/**
+ * v3 fallback: the split from the elevation model's adjusted hourly
+ * series at the selected elevation. That series already spreads each
+ * NWS period's QPF across its hours, so NWS-sourced days keep a real
+ * timing signal even when Open-Meteo's hourly is all zeros.
+ */
+export function splitDayNightAdjusted(
+  adjusted: ElevationAdjustedHour[],
+  date: string,
+  totalIn: number
+): DayNightSplit | null {
+  return distributeByTiming(
+    totalIn,
+    bucketDay(
+      adjusted.map((h) => ({ time: h.time, precip: h.precipIn, snow: h.snowIn })),
+      date
+    )
+  );
 }
