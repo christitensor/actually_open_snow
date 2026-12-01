@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { DailyForecastDay, DailySnowLine, ElevationModelInputs, HourlyForecastPoint } from "@/lib/models/types";
-import { splitDayNightSnow, type DayNightSplit } from "@/lib/derive/day-night";
+import { splitDayNightAdjusted, splitDayNightSnow, type DayNightSplit } from "@/lib/derive/day-night";
 import { estimateDailyPowderQuality, type PowderQualityEstimate } from "@/lib/derive/powder-quality";
 import { ElevationSlider, useElevation } from "@/components/location/ElevationContext";
 import { degToCompass } from "@/lib/util/wind";
@@ -34,6 +34,10 @@ import Section from "@/components/ui/Section";
 // lib/derive/day-night.ts for why timing and amount come from different
 // signals (the v1 split read raw hourly snowfall and showed ~1" against
 // a 16" modeled day whenever the grid point sat below the snow line).
+// v3: when Open-Meteo's hourly has no signal for a day (its amounts can
+// be all zero on NWS-sourced days), the split falls back to the
+// elevation model's own adjusted hourly series at the selected
+// elevation, which spreads the NWS periods across their hours.
 
 const FORECAST_DISPLAY_DAYS = 14;
 
@@ -54,9 +58,12 @@ export default function ForecastTable({
   elevationModel: ElevationModelInputs | null;
   hourly: HourlyForecastPoint[];
 }) {
-  const { selected, isAdjusted, modeledByDate } = useElevation();
+  const { selected, isAdjusted, modeledByDate, modeledByHour } = useElevation();
   const days = dailyForecast.slice(0, FORECAST_DISPLAY_DAYS);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
+  // FC-13 v3 fallback timing series: the model's adjusted hours at the
+  // selected elevation, as a flat list for splitDayNightAdjusted.
+  const adjustedHours = useMemo(() => (modeledByHour ? [...modeledByHour.values()] : null), [modeledByHour]);
   const qualities = new Map(
     days.map((d) => [d.date, estimateDailyPowderQuality(hourly.filter((h) => h.time.startsWith(d.date)))])
   );
@@ -101,7 +108,9 @@ export default function ForecastTable({
               const row = modeled ?? d;
               const adjusted = highlight && modeled != null;
               const quality = qualities.get(d.date) ?? null;
-              const split = splitDayNightSnow(hourly, d.date, row.snowfallSumIn);
+              const split =
+                splitDayNightSnow(hourly, d.date, row.snowfallSumIn) ??
+                (adjustedHours ? splitDayNightAdjusted(adjustedHours, d.date, row.snowfallSumIn) : null);
               const expanded = expandedDate === d.date;
               return (
                 <Fragment key={d.date}>
