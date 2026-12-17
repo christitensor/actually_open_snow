@@ -226,6 +226,21 @@ async function assembleLocationDashboardData(location: Location): Promise<Locati
 // from re-running the whole thing. Time-relative fields (upcomingHours,
 // wetBulbNowF) can be up to 10 minutes stale, well inside the hourly
 // cadence of the underlying data.
-export const getLocationDashboardData = unstable_cache(assembleLocationDashboardData, ["location-dashboard-v1"], {
-  revalidate: 600,
-});
+// FIX (Dec 2026): entries under the old "location-dashboard-v1" key froze
+// at their last successful assembly for days (Alta/Snowbird stuck on
+// Dec 11, Powder/Beaver/Ben Lomond on Dec 15) despite revalidate: 600 —
+// stale-while-revalidate regeneration never landed, silently. Bumping the
+// key abandons the frozen entries, and bucketing the cache key by
+// 10-minute wall-clock windows guarantees a fresh assembly at least every
+// 10 minutes even if time-based revalidation misbehaves again. Orphaned
+// buckets expire on their own; CPU cost is unchanged (one assembly per
+// location per 10 min, same as the intended revalidate cadence).
+const cachedDashboardData = unstable_cache(
+  async (location: Location, _bucket: number) => assembleLocationDashboardData(location),
+  ["location-dashboard-v2"],
+  { revalidate: 600, tags: ["location-dashboard"] }
+);
+
+export function getLocationDashboardData(location: Location): Promise<LocationDashboardData> {
+  return cachedDashboardData(location, Math.floor(Date.now() / 600_000));
+}
