@@ -81,7 +81,7 @@ export interface LocationDashboardData {
   upcomingHours: ForecastResponse["hourly"];
 }
 
-const HOURLY_DISPLAY_HOURS = 24;
+const HOURLY_DISPLAY_HOURS = 72;
 const PAST_DAYS_LOOKBACK = 15; // matches the Snow Summary timeline's "Prev 11-15 Days" bucket
 
 async function assembleLocationDashboardData(location: Location): Promise<LocationDashboardData> {

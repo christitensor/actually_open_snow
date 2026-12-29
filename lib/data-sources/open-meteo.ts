@@ -28,6 +28,7 @@ const HOURLY_PARAMS = [
   "freezing_level_height",
   "cloud_cover",
   "precipitation_probability",
+  "visibility",
 ].join(",");
 
 const DAILY_PARAMS = [
@@ -63,6 +64,7 @@ interface OpenMeteoForecastRaw {
     freezing_level_height: number[];
     cloud_cover: (number | null)[];
     precipitation_probability: (number | null)[];
+    visibility: (number | null)[];
   };
   daily: {
     time: string[];
@@ -141,6 +143,7 @@ export async function getForecast(lat: number, lon: number): Promise<ForecastRes
     freezingLevelFt: Math.round(raw.hourly.freezing_level_height[i]),
     cloudCoverPct: raw.hourly.cloud_cover?.[i] ?? null,
     precipProbabilityPct: raw.hourly.precipitation_probability?.[i] ?? null,
+    visibilityMi: raw.hourly.visibility?.[i] != null ? raw.hourly.visibility[i]! / 1609.344 : null,
   }));
 
   const daily: DailyForecastDay[] = raw.daily.time.map((date, i) => ({

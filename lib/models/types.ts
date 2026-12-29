@@ -47,6 +47,8 @@ export interface HourlyForecastPoint {
   cloudCoverPct: number | null;
   /** Chance of ≥0.1 mm precip this hour, 0-100 (ensemble-based; runs out before the 16-day range ends). */
   precipProbabilityPct: number | null;
+  /** Visibility in miles (Open-Meteo reports meters). null when unavailable. */
+  visibilityMi: number | null;
 }
 
 export interface DailyForecastDay {
