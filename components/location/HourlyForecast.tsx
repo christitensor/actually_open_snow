@@ -7,7 +7,7 @@ import Section from "@/components/ui/Section";
 import { useElevation } from "@/components/location/ElevationContext";
 import type { ElevationAdjustedHour } from "@/lib/derive/elevation-snow";
 
-// FC-02: the next-24-hours view as one aligned strip of small charts instead
+// FC-02: the next-72-hours view as one aligned strip of small charts instead
 // of a five-column table. Every row shares the same hour columns, so "when
 // does it start snowing, how cold is it then, and is the wind going to shut
 // the lifts" reads straight down a single column:
@@ -48,6 +48,27 @@ const WIND_WATCH_MPH = 25;
 const WIND_HOLD_MPH = 40;
 // Daylight hours under this much cloud count as "sunny" in the summary.
 const SUNNY_MAX_CLOUD_PCT = 40;
+// Visibility thresholds (mi): under 1 is poor (flat light / fog / heavy snow),
+// under 0.25 is whiteout-ish — you can't see the next chair tower.
+const VIS_POOR_MI = 1;
+const VIS_WHITEOUT_MI = 0.25;
+
+function visShort(mi: number): string {
+  if (mi >= 10) return "10+";
+  if (mi >= 1) return mi.toFixed(mi >= 3 ? 0 : 1);
+  return mi.toFixed(2).replace(/^0/, "");
+}
+function visTone(mi: number | null): string {
+  if (mi == null) return "text-muted-foreground";
+  if (mi < VIS_WHITEOUT_MI) return "font-bold text-red-600 dark:text-red-400";
+  if (mi < VIS_POOR_MI) return "font-semibold text-amber-600 dark:text-amber-400";
+  return "text-foreground";
+}
+function skyShort(label: string): string {
+  return label.replace("Mostly sunny","Mst sunny").replace("Mostly clear","Mst clear")
+    .replace("Partly cloudy","Partly").replace("Snow showers","Snow shwrs")
+    .replace("Thunderstorms","T-storms").replace("Freezing rain","Frz rain");
+}
 
 function hourLabel(time: string): string {
   const h = Number(time.slice(11, 13));
@@ -132,6 +153,9 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
   const daylight = hours.filter((h) => !isNight(h.time) && h.cloudCoverPct != null);
   const sunnyHours = daylight.filter((h) => h.cloudCoverPct! < SUNNY_MAX_CLOUD_PCT).length;
   const maxChance = Math.max(0, ...hours.map((h) => h.precipProbabilityPct ?? 0));
+  const visHours = hours.filter((h) => h.visibilityMi != null);
+  const worstVis = visHours.length ? Math.min(...visHours.map((h) => h.visibilityMi!)) : null;
+  const poorVisHours = visHours.filter((h) => h.visibilityMi! < VIS_POOR_MI).length;
   const timeName = (i: number) => (i === 0 ? "now" : hourLabel(hours[i].time));
 
   // ---- temperature geometry -------------------------------------------
@@ -204,6 +228,11 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
             {sunnyHours > 0 ? `☀️ ${sunnyHours} of ${daylight.length} daylight hrs sunny` : "☁️ Cloudy all daylight"}
           </span>
         )}
+        {worstVis != null && (
+          <span className={`pill ${worstVis < VIS_WHITEOUT_MI ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300" : worstVis < VIS_POOR_MI ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" : "bg-muted text-foreground"}`} title="Lowest forecast visibility in this window">
+            👁 Visibility {poorVisHours > 0 ? `down to ${visShort(worstVis)} mi · ${poorVisHours} poor hr${poorVisHours === 1 ? "" : "s"}` : `${visShort(worstVis)}+ mi`}
+          </span>
+        )}
         {maxChance > 0 && (
           <span className="pill bg-muted text-foreground" title="Highest hourly chance of measurable precipitation">
             ☔ Precip chance up to {maxChance}%
@@ -224,8 +253,9 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
           {/* Row labels — stick to the left edge while the hours scroll. */}
           <div className="sticky left-0 z-20 shrink-0 bg-card pr-1 text-[11px] font-medium text-muted-foreground" style={{ width: GUTTER_PX }}>
             <div className="h-9" />
-            <div className="flex h-8 items-center">Sky</div>
-            <div className="flex h-4 items-center">Clouds</div>
+            <div className="flex h-11 items-center">Sky</div>
+            <div className="flex h-7 items-center">Clouds</div>
+            <div className="flex h-7 items-center">Vis mi</div>
             <div className="relative" style={{ height: TEMP_ROW_PX }}>
               <span className="absolute top-1">Temp</span>
               {freezingVisible && (
@@ -266,26 +296,37 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
             </div>
 
             {/* Sky */}
-            <div className="relative grid h-8 items-center text-center text-base" style={cols}>
+            <div className="relative grid h-11 items-center text-center" style={cols}>
               {hours.map((h) => {
                 const s = sky(h.weatherCode, isNight(h.time));
                 return (
-                  <span key={h.time} title={s.label} role="img" aria-label={s.label}>
-                    {s.icon}
+                  <span key={h.time} title={s.label} role="img" aria-label={s.label} className="flex flex-col items-center leading-tight">
+                    <span className="text-base">{s.icon}</span>
+                    <span className="max-w-full truncate text-[8px] text-muted-foreground">{skyShort(s.label)}</span>
                   </span>
                 );
               })}
             </div>
 
             {/* Cloud cover: darker = cloudier; one continuous strip reads as the sky over the day */}
-            <div className="relative grid h-4 items-center" style={cols}>
+            <div className="relative grid h-7 items-center text-center" style={cols}>
               {hours.map((h) => (
-                <div
-                  key={h.time}
-                  className="h-2.5"
-                  title={h.cloudCoverPct != null ? `${h.cloudCoverPct}% cloud cover` : "No cloud data"}
-                  style={{ background: h.cloudCoverPct != null ? `rgb(100 116 139 / ${((h.cloudCoverPct / 100) * 0.75).toFixed(2)})` : undefined }}
-                />
+                <div key={h.time} title={h.cloudCoverPct != null ? `${h.cloudCoverPct}% cloud cover` : "No cloud data"}>
+                  <div
+                    className="h-2"
+                    style={{ background: h.cloudCoverPct != null ? `rgb(100 116 139 / ${((h.cloudCoverPct / 100) * 0.75).toFixed(2)})` : undefined }}
+                  />
+                  <div className="text-[9px] tabular-nums text-muted-foreground">{h.cloudCoverPct != null ? `${h.cloudCoverPct}%` : ""}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Visibility (mi): amber <1, red <0.25 whiteout-ish */}
+            <div className="relative grid h-7 items-center text-center text-[10px] tabular-nums" style={cols}>
+              {hours.map((h) => (
+                <span key={h.time} className={visTone(h.visibilityMi)} title={h.visibilityMi != null ? `Visibility ${h.visibilityMi.toFixed(2)} mi${h.visibilityMi < VIS_WHITEOUT_MI ? " — whiteout-ish" : h.visibilityMi < VIS_POOR_MI ? " — poor" : ""}` : "No visibility data"}>
+                  {h.visibilityMi != null ? visShort(h.visibilityMi) : "—"}
+                </span>
               ))}
             </div>
 
@@ -431,6 +472,7 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
         <span className="inline-flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-slate-500/20" /> Night
         </span>
+        <span>Vis: <span className="font-semibold text-amber-600 dark:text-amber-400">&lt;1 mi poor</span> · <span className="font-bold text-red-600 dark:text-red-400">&lt;0.25 whiteout</span></span>
         <span>
           Wind mph, <span className="font-semibold text-amber-600 dark:text-amber-400">{WIND_WATCH_MPH}+</span> /{" "}
           <span className="font-bold text-red-600 dark:text-red-400">{WIND_HOLD_MPH}+</span> can mean lift holds
@@ -450,6 +492,7 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
                 <th className="sticky left-0 z-10 border-r border-border bg-card py-1 pr-4 font-medium">Time</th>
                 <th className="py-1 pr-4 pl-4 font-medium">Sky</th>
                 <th className="py-1 pr-4 font-medium">Clouds</th>
+                <th className="py-1 pr-4 font-medium">Visibility</th>
                 <th className="py-1 pr-4 font-medium">Temp</th>
                 <th className="py-1 pr-4 font-medium">Chance</th>
                 <th className="py-1 pr-4 font-medium">Snow</th>
@@ -465,6 +508,7 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
                   </td>
                   <td className="py-1.5 pr-4 pl-4">{sky(h.weatherCode, isNight(h.time)).label}</td>
                   <td className="py-1.5 pr-4">{h.cloudCoverPct != null ? `${h.cloudCoverPct}%` : "—"}</td>
+                  <td className={`py-1.5 pr-4 ${visTone(h.visibilityMi)}`}>{h.visibilityMi != null ? `${visShort(h.visibilityMi)} mi` : "—"}</td>
                   <td className="py-1.5 pr-4">{Math.round(h.temperatureF)}°</td>
                   <td className="py-1.5 pr-4">{h.precipProbabilityPct != null ? `${h.precipProbabilityPct}%` : "—"}</td>
                   <td className="py-1.5 pr-4">{h.snowfallIn > 0 ? `${h.snowfallIn.toFixed(2)}"` : "—"}</td>
