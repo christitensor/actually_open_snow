@@ -32,6 +32,11 @@ import type { ElevationAdjustedHour } from "@/lib/derive/elevation-snow";
 
 const COL_MIN_PX = 36;
 const GUTTER_PX = 44;
+// Card padding the scroller bleeds into (-mx-4). It must live INSIDE the
+// sticky label column, not as padding on the scroll container: with px-4
+// on the scroller, the sticky column sticks 16px in from the edge and
+// scrolled data peeks through the gap to its left.
+const CARD_PAD_PX = 16;
 const TEMP_ROW_PX = 92;
 const TEMP_PAD_TOP_PX = 22;
 const TEMP_PAD_BOTTOM_PX = 10;
@@ -248,10 +253,15 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
         </span>
       </div>
 
-      <div className="-mx-4 overflow-x-auto px-4 pb-1">
-        <div className="flex" style={{ minWidth: GUTTER_PX + n * COL_MIN_PX }}>
-          {/* Row labels — stick to the left edge while the hours scroll. */}
-          <div className="sticky left-0 z-20 shrink-0 bg-card pr-1 text-[11px] font-medium text-muted-foreground" style={{ width: GUTTER_PX }}>
+      <div className="-mx-4 overflow-x-auto pb-1">
+        <div className="flex" style={{ minWidth: CARD_PAD_PX + GUTTER_PX + n * COL_MIN_PX + CARD_PAD_PX }}>
+          {/* Row labels — stick to the left edge while the hours scroll.
+              Opaque, full-bleed to the card edge (padding inside the sticky
+              column) so no scrolled data shows left of or under the labels. */}
+          <div
+            className="sticky left-0 z-20 shrink-0 whitespace-nowrap border-r border-border/60 bg-card pl-4 pr-1 text-[11px] font-medium text-muted-foreground shadow-[6px_0_8px_-6px_rgba(0,0,0,0.45)]"
+            style={{ width: CARD_PAD_PX + GUTTER_PX }}
+          >
             <div className="h-9" />
             <div className="flex h-11 items-center">Sky</div>
             <div className="flex h-7 items-center">Clouds</div>
@@ -271,7 +281,7 @@ export default function HourlyForecast({ hours: rawHours, daily }: Props) {
             <div className="flex h-12 items-center">Wind</div>
           </div>
 
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1" style={{ marginRight: CARD_PAD_PX }}>
             {/* Night shading + midnight dividers, behind every row. */}
             <div className="pointer-events-none absolute inset-0 grid" style={cols} aria-hidden>
               {hours.map((h, i) => (
